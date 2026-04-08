@@ -1,0 +1,1 @@
+# loki-write-stress-test
