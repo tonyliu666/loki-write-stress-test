@@ -1,0 +1,44 @@
+version: "3.8"
+
+services:
+  minio:
+    image: minio/minio
+    environment:
+      - MINIO_ROOT_USER=loki_admin
+      - MINIO_ROOT_PASSWORD=loki_password
+    command: server /data
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:9000/minio/health/live" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  loki-write:
+    image: grafana/loki:latest
+    command: "-config.file=/etc/loki/config.yaml -target=write -common.storage.s3.force-path-style=true"
+    volumes:
+      - ./loki-config.yaml:/etc/loki/config.yaml
+    ports:
+      - "3101:3100" # Distributor entry point
+
+  loki-read:
+    image: grafana/loki:latest
+    command: "-config.file=/etc/loki/config.yaml -target=read -common.storage.s3.force-path-style=true"
+    volumes:
+      - ./loki-config.yaml:/etc/loki/config.yaml
+    ports:
+      - "3102:3100" # Querier entry point
+
+  loki-backend:
+    image: grafana/loki:latest
+    command: "-config.file=/etc/loki/config.yaml -target=backend -common.storage.s3.force-path-style=true"
+    volumes:
+      - ./loki-config.yaml:/etc/loki/config.yaml
+
+  minio-init:
+    image: minio/mc
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c " /usr/bin/mc alias set myminio http://minio:9000 loki_admin loki_password; /usr/bin/mc mb myminio/loki-data || true; exit 0; "
